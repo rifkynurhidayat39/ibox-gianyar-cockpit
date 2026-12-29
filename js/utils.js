@@ -49,6 +49,31 @@ window.Utils = (() => {
     return `${Number(d)} ${monthName.slice(0, 3)} ${y}`;
   }
 
+  function todayISO(timeZone = window.APP_CONFIG.TIMEZONE) {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    const value = {};
+    parts.forEach((part) => {
+      if (part.type !== "literal") value[part.type] = part.value;
+    });
+    return `${value.year}-${value.month}-${value.day}`;
+  }
+
+  function isValidISODate(isoDate) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || ""));
+    if (!match) return false;
+    const y = Number(match[1]);
+    const m = Number(match[2]);
+    const d = Number(match[3]);
+    if (y < 2020 || y > 2035 || m < 1 || m > 12) return false;
+    const maxDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    return d >= 1 && d <= maxDay;
+  }
+
   function formatTimestampWITA(isoString) {
     if (!isoString) return "Belum dimuat";
     const dt = new Date(isoString);
@@ -119,6 +144,8 @@ window.Utils = (() => {
     formatNum,
     formatPct,
     formatDateID,
+    todayISO,
+    isValidISODate,
     formatTimestampWITA,
     escapeHtml,
     csvSafeCell,

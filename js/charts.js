@@ -1,6 +1,9 @@
 /**
- * Wrapper Chart.js theme-aware (Light / Dark) dengan desain modern
- * mengikuti referensi area chart halus & gradient lembut.
+ * Charts.js — Visualisasi Utama Donut Chart (Apple Liquid Glass theme-aware).
+ * - Animasi pengisian melingkar yang halus
+ * - Dynamic Performance Colors otomatis berdasarkan achievement %
+ * - Tooltip interaktif desktop & sentuh smartphone
+ * - Inline SVG donut ring khusus cetak laporan A4 tajam (vector!)
  */
 window.Charts = (() => {
   const registry = new Map();
@@ -18,16 +21,14 @@ window.Charts = (() => {
     const isDark = document.documentElement.getAttribute("data-theme") === "dark";
     return {
       isDark,
-      line: cssVar("--chart-line", isDark ? "#5b8cff" : "#2f62f0"),
-      fillTop: cssVar("--chart-fill-top", isDark ? "rgba(91,140,255,0.28)" : "rgba(47,98,240,0.18)"),
-      fillBottom: cssVar("--chart-fill-bottom", "rgba(47,98,240,0.01)"),
-      grid: cssVar("--chart-grid", isDark ? "#1f2940" : "#edf0f7"),
-      tick: cssVar("--chart-tick", isDark ? "#94a3b8" : "#64748b"),
-      tooltipBg: isDark ? "#171f31" : "#ffffff",
-      tooltipText: isDark ? "#f1f5f9" : "#111827",
-      tooltipBorder: isDark ? "#313f5e" : "#e6eaf2",
-      surface: cssVar("--bg-surface", isDark ? "#121826" : "#ffffff"),
-      palette: ["#3b82f6", "#7c4dff", "#f07427", "#16a34a", "#f26522", "#64748b", "#0ea5e9", "#ec4899"],
+      track: cssVar("--chart-track", isDark ? "rgba(255,255,255,0.1)" : "#edf2f1"),
+      grid: cssVar("--chart-grid", isDark ? "rgba(255,255,255,0.08)" : "#e8efed"),
+      tick: cssVar("--chart-tick", isDark ? "#9db0ad" : "#5b6b6d"),
+      tooltipBg: isDark ? "#1e2a29" : "#ffffff",
+      tooltipText: isDark ? "#eef4f3" : "#101b1d",
+      tooltipBorder: isDark ? "#3a4f4d" : "#dce5e3",
+      surface: isDark ? "#1e2a29" : "#ffffff",
+      palette: ["#89d6cd", "#c8e87f", "#f4b5be", "#101b1d", "#f7e384", "#6ec4ba", "#d98d98", "#64748b"],
     };
   }
 
@@ -53,14 +54,14 @@ window.Charts = (() => {
       bodyColor: tc.tooltipText,
       borderColor: tc.tooltipBorder,
       borderWidth: 1,
-      padding: 11,
+      padding: 10,
       cornerRadius: 10,
       displayColors: true,
       boxWidth: 8,
       boxHeight: 8,
       usePointStyle: true,
       titleFont: { size: 11, weight: "500" },
-      bodyFont: { size: 13, weight: "700" },
+      bodyFont: { size: 12.5, weight: "700" },
       callbacks: { label: labelCb },
     };
   }
@@ -70,128 +71,73 @@ window.Charts = (() => {
     const canvas = document.getElementById(id);
     if (!canvas) return;
     destroy(id);
-    const ctx = canvas.getContext("2d");
-    const chart = new window.Chart(ctx, buildConfig(ctx, themeColors()));
+    const chart = new window.Chart(canvas.getContext("2d"), buildConfig(canvas.getContext("2d"), themeColors()));
     registry.set(id, chart);
   }
 
-  function lineSalesTrend(canvasId, series) {
-    const labels = series.map((d) => window.Utils.formatDateID(d.date));
-    const values = series.map((d) => d.value);
-    render(canvasId, (ctx, tc) => {
-      const grad = ctx.createLinearGradient(0, 0, 0, 260);
-      grad.addColorStop(0, tc.fillTop);
-      grad.addColorStop(1, tc.fillBottom);
+  /**
+   * Donut gauge tunggal untuk pencapaian target atau porsi metrik.
+   * @param {string} canvasId
+   * @param {object} opts { ratio (0..1+ | null), color, label, actualText, remainingText }
+   */
+  function donutGauge(canvasId, opts) {
+    const hasTarget = opts.ratio !== null && opts.ratio !== undefined && Number.isFinite(opts.ratio);
+    const pct = hasTarget ? Math.max(0, opts.ratio) : 0;
+    const filled = hasTarget ? Math.min(1, pct) : 0.001;
+    const rem = Math.max(0, 1 - filled);
 
-      return {
-        type: "line",
-        data: {
-          labels,
-          datasets: [
-            {
-              label: "Total Sales",
-              data: values,
-              borderColor: tc.line,
-              backgroundColor: grad,
-              borderWidth: 2.5,
-              fill: true,
-              tension: 0.36,
-              pointRadius: series.length > 28 ? 0 : 3.5,
-              pointHoverRadius: 6,
-              pointBackgroundColor: tc.surface,
-              pointBorderColor: tc.line,
-              pointBorderWidth: 2.5,
-            },
-          ],
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          interaction: { mode: "index", intersect: false },
-          plugins: {
-            legend: { display: false },
-            tooltip: baseTooltip(tc, (c) => ` ${window.Utils.formatIDR(c.parsed.y)}`),
-          },
-          scales: {
-            x: {
-              grid: { display: false },
-              border: { display: false },
-              ticks: { color: tc.tick, maxTicksLimit: 8, font: { size: 11 } },
-            },
-            y: {
-              grid: { color: tc.grid },
-              border: { display: false },
-              ticks: {
-                color: tc.tick,
-                font: { size: 11 },
-                callback: (v) => window.Utils.formatCompactIDR(v),
-              },
-            },
-          },
-        },
-      };
-    });
-  }
-
-  function barHorizontal(canvasId, labels, values, label, isCurrency = true) {
     render(canvasId, (_ctx, tc) => ({
-      type: "bar",
+      type: "doughnut",
       data: {
-        labels,
+        labels: hasTarget ? [opts.label || "Tercapai", "Sisa Target"] : [opts.label || "Data Aktual"],
         datasets: [
           {
-            label,
-            data: values,
-            backgroundColor: labels.map((_, i) => tc.palette[i % tc.palette.length]),
-            borderRadius: 6,
-            maxBarThickness: 28,
+            data: hasTarget ? [filled, rem] : [1],
+            backgroundColor: hasTarget ? [opts.color || "#4c93ff", tc.track] : [opts.color || "#64748b"],
+            borderWidth: 0,
+            hoverOffset: 3,
+            borderRadius: hasTarget ? 8 : 0,
           },
         ],
       },
       options: {
-        indexAxis: "y",
         responsive: true,
-        maintainAspectRatio: false,
+        maintainAspectRatio: true,
+        cutout: "76%",
+        animation: {
+          animateRotate: true,
+          duration: 680,
+          easing: "easeOutQuart",
+        },
         plugins: {
           legend: { display: false },
-          tooltip: baseTooltip(tc, (c) =>
-            isCurrency
-              ? ` ${window.Utils.formatIDR(c.parsed.x)}`
-              : ` ${window.Utils.formatNum(c.parsed.x)}`
-          ),
-        },
-        scales: {
-          x: {
-            grid: { color: tc.grid },
-            border: { display: false },
-            ticks: {
-              color: tc.tick,
-              font: { size: 11 },
-              callback: (v) =>
-                isCurrency ? window.Utils.formatCompactIDR(v) : window.Utils.formatNum(v),
-            },
-          },
-          y: {
-            grid: { display: false },
-            border: { display: false },
-            ticks: { color: tc.tick, font: { size: 11.5, weight: "600" } },
-          },
+          tooltip: baseTooltip(tc, (ctx) => {
+            if (!hasTarget) return ` ${opts.actualText || "Target belum tersedia"}`;
+            if (ctx.dataIndex === 0) return ` ${opts.actualText || window.Utils.formatPct(pct)}`;
+            return ` ${opts.remainingText || "Sisa: " + window.Utils.formatPct(rem)}`;
+          }),
         },
       },
     }));
   }
 
-  function doughnutCategories(canvasId, items, isCurrency = true) {
+  /**
+   * Donut chart multi-segmen untuk distribusi kategori / ERO / operator.
+   */
+  function donutBreakdown(canvasId, items, isCurrency = true, legendPos = "bottom") {
+    const clean = (items || []).filter((i) => Number(i.value) > 0);
+    if (!clean.length) return;
     render(canvasId, (_ctx, tc) => ({
       type: "doughnut",
       data: {
-        labels: items.map((i) => i.label),
+        labels: clean.map((i) => i.label),
         datasets: [
           {
-            data: items.map((i) => i.value),
-            backgroundColor: tc.palette.slice(0, Math.max(items.length, 1)),
+            data: clean.map((i) => i.value),
+            backgroundColor: clean.map((i, idx) => i.color || tc.palette[idx % tc.palette.length]),
             borderWidth: 2,
             borderColor: tc.surface,
+            hoverOffset: 5,
           },
         ],
       },
@@ -199,76 +145,57 @@ window.Charts = (() => {
         responsive: true,
         maintainAspectRatio: false,
         cutout: "66%",
+        animation: {
+          animateRotate: true,
+          duration: 680,
+          easing: "easeOutQuart",
+        },
         plugins: {
           legend: {
-            position: "right",
-            labels: { color: tc.tick, boxWidth: 10, usePointStyle: true, font: { size: 11.5 }, padding: 12 },
+            position: legendPos,
+            labels: {
+              color: tc.tick,
+              boxWidth: 9,
+              usePointStyle: true,
+              padding: 10,
+              font: { size: 11.2, weight: "600" },
+            },
           },
-          tooltip: baseTooltip(tc, (c) =>
-            isCurrency
-              ? ` ${c.label}: ${window.Utils.formatIDR(c.parsed)}`
-              : ` ${c.label}: ${window.Utils.formatNum(c.parsed)}`
-          ),
+          tooltip: baseTooltip(tc, (c) => {
+            const total = clean.reduce((s, x) => s + Number(x.value || 0), 0);
+            const share = total > 0 ? window.Utils.formatPct(c.parsed / total) : "0%";
+            const valStr = isCurrency ? window.Utils.formatIDR(c.parsed) : window.Utils.formatNum(c.parsed);
+            return ` ${c.label}: ${valStr} (${share})`;
+          }),
         },
       },
     }));
   }
 
-  function stackedBar(canvasId, labels, datasets, isCurrency = false) {
-    render(canvasId, (_ctx, tc) => ({
-      type: "bar",
-      data: {
-        labels,
-        datasets: datasets.map((ds, i) => ({
-          ...ds,
-          backgroundColor: ds.color || tc.palette[i % tc.palette.length],
-          borderRadius: 5,
-          maxBarThickness: 34,
-        })),
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: {
-            position: "top",
-            labels: { color: tc.tick, boxWidth: 10, usePointStyle: true, font: { size: 11.5 } },
-          },
-          tooltip: baseTooltip(tc, (c) =>
-            isCurrency
-              ? ` ${c.dataset.label}: ${window.Utils.formatIDR(c.parsed.y)}`
-              : ` ${c.dataset.label}: ${window.Utils.formatNum(c.parsed.y)}`
-          ),
-        },
-        scales: {
-          x: {
-            stacked: true,
-            grid: { display: false },
-            border: { display: false },
-            ticks: { color: tc.tick, font: { size: 11.5, weight: "600" } },
-          },
-          y: {
-            stacked: true,
-            grid: { color: tc.grid },
-            border: { display: false },
-            ticks: {
-              color: tc.tick,
-              font: { size: 11 },
-              callback: (v) =>
-                isCurrency ? window.Utils.formatCompactIDR(v) : window.Utils.formatNum(v),
-            },
-          },
-        },
-      },
-    }));
+  /**
+   * Ring SVG tajam khusus halaman cetak A4 / PDF (tidak blur saat print!).
+   */
+  function donutRingSvg(ratio, color, centerText, subText, size = 96) {
+    const r = 38;
+    const circ = 2 * Math.PI * r;
+    const hasRatio = ratio !== null && ratio !== undefined && Number.isFinite(ratio);
+    const clamped = hasRatio ? Math.max(0, Math.min(1, ratio)) : 0;
+    const dash = clamped * circ;
+    const stroke = color || "#64748b";
+    return `
+      <svg width="${size}" height="${size}" viewBox="0 0 100 100" role="img" aria-label="${window.Utils.escapeHtml(centerText)}">
+        <circle cx="50" cy="50" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="10" />
+        ${hasRatio ? `<circle cx="50" cy="50" r="${r}" fill="none" stroke="${stroke}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 50 50)" />` : ""}
+        <text x="50" y="49" text-anchor="middle" font-size="16" font-weight="800" fill="#0f172a">${window.Utils.escapeHtml(centerText)}</text>
+        <text x="50" y="64" text-anchor="middle" font-size="9" font-weight="600" fill="#64748b">${window.Utils.escapeHtml(subText || "")}</text>
+      </svg>`;
   }
 
   return {
     destroyAll,
     destroy,
-    lineSalesTrend,
-    barHorizontal,
-    doughnutCategories,
-    stackedBar,
+    donutGauge,
+    donutBreakdown,
+    donutRingSvg,
   };
 })();
